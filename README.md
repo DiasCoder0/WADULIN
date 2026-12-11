@@ -21,9 +21,14 @@ Dibangun dengan Laravel 13, Tailwind CSS 4, dan Leaflet (OpenStreetMap).
 
 **Admin Kecamatan**
 - Antrian pengaduan di kecamatannya, dengan filter status, kategori, SLA, dan pencarian
-- Ubah status: Pending → Diproses → Selesai, atau Ditolak (alasan wajib). Bisa unggah foto hasil.
+- Tugaskan pengaduan ke petugas lapangan (status berubah menjadi *Diproses*)
+- Verifikasi hasil kerja petugas: *Menunggu Verifikasi* → *Selesai*, atau tolak (alasan wajib)
 - Disposisi ke kecamatan lain. SLA dimulai ulang.
 - Kelola titik QR di kecamatannya
+
+**Petugas Lapangan**
+- Lihat tugas yang ditugaskan ke akun sendiri
+- Kirim hasil kerja lapangan beserta foto bukti (status berubah menjadi *Menunggu Verifikasi*)
 
 **Admin Kabupaten**
 - Semua fitur di atas untuk seluruh kecamatan. Ubah status hanya untuk pengaduan yang tereskalasi.
@@ -63,7 +68,7 @@ Dibuat oleh `DatabaseSeeder`. Semua akun memakai kata sandi **`password`**.
 | --- | --- | --- |
 | Admin Kabupaten | `kabupaten@wadulin.test` | Akses semua kecamatan, eskalasi, dan pengaturan |
 | Admin Kecamatan | `<kecamatan>@wadulin.test`, mis. `patrang@wadulin.test`, `sumbersari@wadulin.test` | Satu akun per kecamatan (31), hanya melihat aduan kecamatannya |
-| Petugas Lapangan | `lapangan.<kecamatan>@wadulin.test`, mis. `lapangan.patrang@wadulin.test` | Satu akun per kecamatan (31), mengerjakan tugas dan mengirim bukti foto |
+| Petugas Lapangan | `lapangan.<kecamatan>@wadulin.test`, mis. `lapangan.patrang@wadulin.test` | Satu akun per kecamatan (31), mengerjakan tugas dan mengirim foto hasil |
 | Warga | `warga@wadulin.test` | Siti Aminah, sudah punya beberapa pengaduan |
 
 Seeder juga membuat **10 akun warga acak** (nama dan email dari Faker, kata sandi tetap `password`). Email mereka bisa dilihat di tabel `users`.
@@ -71,7 +76,7 @@ Seeder juga membuat **10 akun warga acak** (nama dan email dari Faker, kata sand
 Data demo lain yang ikut dibuat:
 
 - 31 kecamatan di Kabupaten Jember dan 11 kategori pengaduan
-- 3 pengaduan per kecamatan (93), titiknya selalu di dalam batas kecamatannya. Statusnya bergiliran dari Pending sampai Selesai/Ditolak dengan riwayat yang sama seperti alur aplikasi: Diproses lewat penugasan petugas kecamatan itu, Selesai lewat verifikasi admin kecamatan. Pengaduan terbuka yang lewat SLA langsung ditandai tereskalasi.
+- 3 pengaduan per kecamatan (93), titiknya selalu di dalam batas kecamatannya. Statusnya bergiliran dari Pending sampai Selesai/Ditolak dengan riwayat yang sama seperti alur aplikasi: *Diproses* lewat penugasan petugas kecamatan itu, *Menunggu Verifikasi* setelah petugas lapangan mengirim hasil, *Selesai* lewat verifikasi admin kecamatan. Pengaduan terbuka yang lewat SLA langsung ditandai tereskalasi.
 - 1 titik QR (Taman Kota Patrang), 1 pengumuman, dan 6 FAQ
 
 Daftar akun demo juga tampil di halaman login sebagai pilihan dropdown yang mengisi email dan kata sandi, tetapi **hanya bila `APP_ENV=local`**.
@@ -103,15 +108,37 @@ php artisan test --compact
 
 Tes memakai SQLite in-memory, jadi tidak menyentuh database lokal.
 
+## Alur status pengaduan
+
+```
+Pending ──► Diproses ──► Menunggu Verifikasi ──► Selesai
+   │             │
+   └─────────────┴──► Ditolak
+Warga bisa membatalkan selama masih Pending → Dibatalkan
+```
+
+| Status | Siapa yang mengubah |
+| --- | --- |
+| Pending | Dibuat otomatis saat warga submit |
+| Diproses | Admin kecamatan menugaskan ke petugas lapangan |
+| Menunggu Verifikasi | Petugas lapangan mengirim foto hasil kerja |
+| Selesai | Admin kecamatan memverifikasi hasil kerja |
+| Ditolak | Admin kecamatan menolak (alasan wajib diisi) |
+| Dibatalkan | Warga membatalkan selama masih Pending |
+
+Pengaduan yang masih *Pending* atau *Diproses* dan melewati SLA otomatis ditandai **tereskalasi** ke kabupaten.
+
 ## Struktur singkat
 
 | Lokasi | Isi |
 | --- | --- |
 | `app/Models/Complaint.php` | Kode tiket, perhitungan SLA, transisi status, disposisi, pembatalan |
 | `app/Enums/ComplaintStatus.php` | Status dan transisi yang diizinkan |
+| `app/Enums/UserRole.php` | Peran pengguna: `masyarakat`, `kecamatan`, `petugas`, `kabupaten` |
 | `app/Policies/` | Siapa boleh melihat, mengubah, membatalkan, atau menilai |
-| `app/Http/Controllers/Admin/` | Panel kecamatan dan kabupaten |
-| `routes/web.php` | Rute publik, warga (`role:masyarakat`), dan panel (`/kecamatan`, `/kabupaten`) |
+| `app/Http/Controllers/Admin/` | Panel admin kecamatan dan kabupaten |
+| `app/Http/Controllers/Petugas/` | Panel petugas lapangan (tugas dan pengiriman hasil) |
+| `routes/web.php` | Rute publik, warga (`role:masyarakat`), petugas (`/petugas`), dan panel (`/kecamatan`, `/kabupaten`) |
 | `resources/css/app.css` | Token warna dan komponen UI (`btn`, `panel`, `field-input`, dan lainnya) |
 
 ## Catatan
